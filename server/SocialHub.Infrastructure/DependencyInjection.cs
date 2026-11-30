@@ -23,8 +23,15 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options =>
             options.UseNpgsql(connectionString));
 
+        // Adds PasswordHasher Options
         services.AddOptions<PasswordHasherOptions>()
             .Bind(configuration.GetSection(PasswordHasherOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Adds JWT Options
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -39,6 +46,8 @@ public static class DependencyInjection
 
         // Singleton Dummy Hash Provider
         services.AddSingleton<DummyHashProvider>();
+
+        services.AddSingleton<ITokenService, JwtTokenService>();
 
         return services;
     }
