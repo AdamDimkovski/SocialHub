@@ -4,7 +4,7 @@ namespace SocialHub.Infrastructure.Security;
 
 public class JwtOptions
 {
-    public const string SectionName = "Jwt:SigningKey";
+    public const string SectionName = "Jwt";
 
     [Required(ErrorMessage = "The signing key is required.")]
     [MinLength(43, ErrorMessage = "The key must be at least 43 characters long.")]

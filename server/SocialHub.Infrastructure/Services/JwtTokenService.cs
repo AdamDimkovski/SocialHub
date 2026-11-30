@@ -1,12 +1,13 @@
 using SocialHub.Core.Abstractions;
 using SocialHub.Core.Results;
+using SocialHub.Infrastructure.Security;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.IdentityModel.JsonWebTokens;
 using System.Text;
 using System.Security.Claims;
 
-namespace SocialHub.Infrastructure.Security;
+namespace SocialHub.Infrastructure.Services;
 
 public sealed class JwtTokenService : ITokenService
 {

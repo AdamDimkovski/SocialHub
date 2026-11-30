@@ -26,8 +26,13 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Set up for JWT Service
+app.UseAuthentication();
+app.UseAuthorization();
+
 // Adds authentication endpoint
 var api = app.MapGroup("/api");
 api.MapAuthEndpoints();
+api.MapUserEndpoints();
 
 app.Run();

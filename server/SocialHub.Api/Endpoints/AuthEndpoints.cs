@@ -53,7 +53,9 @@ public static class AuthEndpoints
     private static async Task<IResult> LoginAsync(
         LoginRequest request,
         IValidator<LoginRequest> validator,
-        ILoginService loginService)
+        ILoginService loginService,
+        ITokenService tokenService,
+        HttpContext httpContext)
     {
         // Validation obj, waits for request, checks if valid, returns error in message.
         var validation = await validator.ValidateAsync(request);
@@ -66,9 +68,11 @@ public static class AuthEndpoints
         var result = await loginService.LoginAsync(
             request.Identifier, request.Password);
 
+        httpContext.Response.Headers.CacheControl = "no-store";
         return result.Status switch
         {
-            LoginStatus.Success => Results.Ok(new LoginResponse(result.User!.Id, result.User.Username)),
+            LoginStatus.Success when tokenService.CreateAccessToken(result.User!) is var token =>
+            Results.Ok(new LoginResponse(result.User!.Id, result.User.Username, token.Value, token.ExpiresAt)),
             LoginStatus.InvalidCredentials => Results.Problem(statusCode: 401, title: "Invalid credentials."),
             _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
         };

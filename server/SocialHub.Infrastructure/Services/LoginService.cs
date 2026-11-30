@@ -1,10 +1,11 @@
 using SocialHub.Core.Abstractions;
 using SocialHub.Core.Results;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
-using SocialHub.Infrastructure.Data;
 using SocialHub.Core.Entities;
 using SocialHub.Infrastructure.Security;
+using SocialHub.Infrastructure.Data;
+using SocialHub.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace SocialHub.Infrastructure.Services;
 
@@ -62,6 +63,8 @@ public sealed class LoginService : ILoginService
         var authenticatedUser = new AuthenticatedUser(user.Id, user.Username, user.Email);
 
         return LoginResult.Success(authenticatedUser);
+
+
     }
 
 }

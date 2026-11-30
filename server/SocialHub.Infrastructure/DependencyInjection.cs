@@ -5,6 +5,7 @@ using SocialHub.Core.Abstractions;
 using SocialHub.Infrastructure.Data;
 using SocialHub.Infrastructure.Security;
 using SocialHub.Infrastructure.Services;
+using SocialHub.Core.Entities;
 
 namespace SocialHub.Infrastructure;
 
@@ -47,7 +48,11 @@ public static class DependencyInjection
         // Singleton Dummy Hash Provider
         services.AddSingleton<DummyHashProvider>();
 
+        // Singleton JWT token Service
         services.AddSingleton<ITokenService, JwtTokenService>();
+
+        // Scoped User lookup Service 
+        services.AddScoped<IUserService, UserService>();
 
         return services;
     }
