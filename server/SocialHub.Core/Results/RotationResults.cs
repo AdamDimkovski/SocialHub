@@ -15,7 +15,6 @@ public sealed class RotationResult
         Status = status;
         User = user;
     }
-
     public static RotationResult Rotated(IssuedRefreshToken token, AuthenticatedUser user) => new(RotationStatus.Rotated, token, user);
 
     public static RotationResult Unknown() => new(RotationStatus.Unknown);

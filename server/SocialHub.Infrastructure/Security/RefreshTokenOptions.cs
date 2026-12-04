@@ -23,8 +23,8 @@ public class RefreshTokenOptions : IValidatableObject
         if (AbsoluteSessionDays < LifetimeDays)
         {
             yield return new ValidationResult(
-                $"AbsoluteSessionDays ({AbsoluteSessionDays}) must be greater than or equal to RefreshTokenDays ({LifetimeDays}).",
+                $"AbsoluteSessionDays ({AbsoluteSessionDays}) must be greater than or equal to LifetimeDays ({LifetimeDays}).",
                 new[] { nameof(AbsoluteSessionDays) });
-        }
+        }   
     }
 }

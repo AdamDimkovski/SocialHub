@@ -60,6 +60,12 @@ public static class DependencyInjection
         // Scoped User lookup Service 
         services.AddScoped<IUserService, UserService>();
 
+        // Scoped Reference Token Service
+        services.AddScoped<IRefreshTokenService, RefreshTokenServices>();
+
+        // Singleton Time Provider
+        services.AddSingleton(TimeProvider.System);
+
         return services;
     }
 
