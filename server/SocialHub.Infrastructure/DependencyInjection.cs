@@ -36,6 +36,12 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        // Adds Refresh Token Options
+        services.AddOptions<RefreshTokenOptions>()
+            .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         // Singleton Password Hasher
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 

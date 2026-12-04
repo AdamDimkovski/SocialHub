@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using SocialHub.Infrastructure.Security;
 using SocialHub.Core.Results;
 using SocialHub.Tests.Support;
+using SocialHub.Infrastructure.Services;
 
 namespace SocialHub.Tests.Security;
 

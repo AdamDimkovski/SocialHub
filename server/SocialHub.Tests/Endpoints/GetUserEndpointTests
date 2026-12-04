@@ -1,0 +1,24 @@
+# This bunch of test were completed after registing a new account with the following details:
+{ "username": "john_pork", "email": "John@Mail.com", "password": "Password123" }
+
+This accounts access token was as follows: [Dummy_Token]
+
+1. Correct Access Token
+{ Header: {"Authorization" : "bearer [Dummy_Token]"} } 
+200 ok
+
+2. Incorrect Access Token: Replace 1 digit
+{ Header: {"Authorization" : "bearer [Dummy_Token]" *Change 1 digit} } 
+401 Unauthorized
+
+3. Incorrect Access Token: "bearer abc"
+{ Header: {"Authorization" : "bearer abc" } } 
+401 Unauthorized
+
+4. Incorrect Access Token: Empty
+{ Header: {"Authorization" : ""} } 
+401 Unauthorized
+
+5. Reuse Old Access Token
+{ Header: {"Authorization" : "bearer [OldDummyToken]"} } 
+401 Unauthorized
