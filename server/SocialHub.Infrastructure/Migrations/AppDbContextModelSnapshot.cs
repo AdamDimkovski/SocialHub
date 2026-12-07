@@ -49,6 +49,10 @@ namespace SocialHub.Infrastructure.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("revoked_at");
 
+                    b.Property<DateTimeOffset>("SessionStartedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("session_started_at");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text")

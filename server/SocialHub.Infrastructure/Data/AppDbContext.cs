@@ -114,6 +114,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasColumnType("timestamptz")
                 .ValueGeneratedOnAdd();
 
+            // SessionStartedAt
+            entity.Property(r => r.SessionStartedAt)
+                .HasColumnName("session_started_at")
+                .HasColumnType("timestamptz")
+                .IsRequired();
+
             // ExpiresAt
             entity.Property(r => r.ExpiresAt)
                 .HasColumnName("expires_at")

@@ -12,27 +12,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace SocialHub.Infrastructure.Services;
 
-public sealed class RefreshTokenServices : IRefreshTokenService
+public sealed class RefreshTokenService : IRefreshTokenService
 {
     private readonly RefreshTokenOptions _options;
     private readonly AppDbContext _db;
-    private readonly TimeProvider _timeprovider;
-    private readonly ILogger<RefreshTokenServices> _logger;
-    public RefreshTokenServices(IOptions<RefreshTokenOptions> options, AppDbContext dbContext, TimeProvider timeProvider, ILogger<RefreshTokenServices> logger)
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<RefreshTokenService> _logger;
+    public RefreshTokenService(IOptions<RefreshTokenOptions> options, AppDbContext dbContext, TimeProvider timeProvider, ILogger<RefreshTokenService> logger)
     {
         _options = options.Value;
         _db = dbContext;
-        _timeprovider = timeProvider;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
-    private static string hashToken(string rawToken)
+    private static string HashToken(string rawToken)
     {
         byte[] inputBytes = Encoding.UTF8.GetBytes(rawToken);
         return Convert.ToBase64String(SHA256.HashData(inputBytes));
     }
 
-    private static string tokenGenerator()
+    private static string GenerateToken()
     {
         return Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .Replace('+', '-')
@@ -41,16 +41,22 @@ public sealed class RefreshTokenServices : IRefreshTokenService
 
     }
 
-    private (string RawToken, RefreshToken Entity) CreateRefreshToken(Guid userId)
+    private (string RawToken, RefreshToken Entity) CreateRefreshToken(Guid userId, DateTimeOffset sessionStartedAt)
     {
-        string rawToken = tokenGenerator();
-        string hashedToken = hashToken(rawToken);
+        var now = _timeProvider.GetUtcNow();
+        string rawToken = GenerateToken();
+        string hashedToken = HashToken(rawToken);
+
+        var lifetimeEnd = now.AddDays(_options.LifetimeDays);
+        var sessionEnd = sessionStartedAt.AddDays(_options.AbsoluteSessionDays);
+
 
         var refreshToken = new RefreshToken
         {
             UserId = userId,
             TokenHash = hashedToken,
-            ExpiresAt = _timeprovider.GetUtcNow().AddDays(_options.LifetimeDays)
+            SessionStartedAt = sessionStartedAt,
+            ExpiresAt = lifetimeEnd < sessionEnd ? lifetimeEnd : sessionEnd
         };
 
         _db.RefreshTokens.Add(refreshToken);
@@ -60,7 +66,7 @@ public sealed class RefreshTokenServices : IRefreshTokenService
 
     public async Task<IssuedRefreshToken> IssueAsync(Guid userId)
     {
-        var (rawToken, refreshToken) = CreateRefreshToken(userId);
+        var (rawToken, refreshToken) = CreateRefreshToken(userId, _timeProvider.GetUtcNow());
 
         await _db.SaveChangesAsync();
 
@@ -69,18 +75,18 @@ public sealed class RefreshTokenServices : IRefreshTokenService
 
     public async Task RevokeAsync(string rawToken)
     {
-        var HashedToken = hashToken(rawToken);
-        var now = _timeprovider.GetUtcNow();
+        var hashedToken = HashToken(rawToken);
+        var now = _timeProvider.GetUtcNow();
 
         await _db.RefreshTokens
-            .Where(entry => entry.TokenHash == HashedToken && entry.RevokedAt == null)
+            .Where(entry => entry.TokenHash == hashedToken && entry.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entry => entry.RevokedAt, now));
     }
 
     public async Task RevokeAllForUserAsync(Guid userId)
     {
-        var now = _timeprovider.GetUtcNow();
+        var now = _timeProvider.GetUtcNow();
 
         await _db.RefreshTokens
             .Where(entry => entry.RevokedAt == null && entry.UserId == userId)
@@ -88,14 +94,17 @@ public sealed class RefreshTokenServices : IRefreshTokenService
                 .SetProperty(entry => entry.RevokedAt, now));
     }
 
+
     public async Task<RotationResult> RotateAsync(string rawToken)
     {
 
-        var now = _timeprovider.GetUtcNow();
-        var hashedToken = hashToken(rawToken);
+        var now = _timeProvider.GetUtcNow();
+        var hashedToken = HashToken(rawToken);
 
         var row = await _db.RefreshTokens
+            .AsNoTracking()
             .FirstOrDefaultAsync(entry => entry.TokenHash == hashedToken);
+
 
 
         if (row is null)
@@ -106,7 +115,8 @@ public sealed class RefreshTokenServices : IRefreshTokenService
         if (row.RevokedAt is not null)
         {
             await RevokeAllForUserAsync(row.UserId);
-            _logger.LogWarning($"Revoking all Refresh tokens for: {row.UserId}");
+            _logger.LogWarning("Refresh token reuse detected for user {UserId}", row.UserId);
+
 
             return RotationResult.ReuseDetected();
         }
@@ -116,18 +126,23 @@ public sealed class RefreshTokenServices : IRefreshTokenService
             return RotationResult.Expired();
         }
 
+        if (row.SessionStartedAt.AddDays(_options.AbsoluteSessionDays) <= now)
+        {
+            return RotationResult.Expired();
+        }
+
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
-        var (newRawToken, newToken) = CreateRefreshToken(row.UserId);
+        var (newRawToken, newToken) = CreateRefreshToken(row.UserId, row.SessionStartedAt);
         await _db.SaveChangesAsync();
 
-        var rowsChanged = _db.RefreshTokens
+        var rowsChanged = await _db.RefreshTokens
             .Where(entry => entry.Id == row.Id && entry.RevokedAt == null)
-            .ExecuteUpdateAsync(Setters => Setters
+            .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entry => entry.RevokedAt, now)
                 .SetProperty(entry => entry.ReplacedById, newToken.Id));
 
-        if (await rowsChanged != 1)
+        if (rowsChanged != 1)
         {
             await transaction.RollbackAsync();
             _db.ChangeTracker.Clear();

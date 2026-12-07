@@ -14,6 +14,7 @@ CREATE TABLE refresh_tokens (
     user_id UUID NOT NULL,
     token_hash TEXT UNIQUE NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    session_started_at TIMESTAMPZ NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
     replaced_by_id UUID,
