@@ -52,11 +52,8 @@ public static class DependencyInjection
                 jwtBearerOptions.MapInboundClaims = false;
             });
 
-        // Rate Limiting Settings 
-        services.AddOptions<RateLimitOptions>()
-            .BindConfiguration(RateLimitOptions.SectionName)
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
+        // Rate Limiting Extension.
+        services.AddRateLimiting();
 
         services.AddAuthorization();
         // Add services to the container.

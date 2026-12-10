@@ -4,6 +4,9 @@ using SocialHub.Core.Results;
 using SocialHub.Infrastructure.Security;
 using FluentValidation;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Net;
+using SocialHub.Api.RateLimiting;
 
 namespace SocialHub.Api.Endpoints;
 
@@ -15,19 +18,21 @@ public static class AuthEndpoints
 
         auth.MapPost("/register", RegisterAsync)
             .WithName("Register")
-            .WithSummary("Registers user.");
+            .WithSummary("Registers a new user.");
 
         auth.MapPost("/login", LoginAsync)
             .WithName("Login")
-            .WithSummary("Logins user.");
+            .WithSummary("Authenticates a existing user.");
 
         auth.MapPost("/refresh", RefreshAsync)
+            .RequireRateLimiting(RateLimitPolicies.Refresh)
             .WithName("Refresh")
             .WithSummary("Rotates in new Refresh token.");
 
         auth.MapPost("/logout", LogoutAsync)
+            .RequireRateLimiting(RateLimitPolicies.Refresh)
             .WithName("Logout")
-            .WithSummary("Ends the current session.");
+            .WithSummary("Logouts");
 
         return endpoints;
     }
@@ -56,6 +61,7 @@ public static class AuthEndpoints
     IValidator<RegisterUserRequest> validator,
     IRegistrationService registrationService)
     {
+
         // Validation obj, waits for request, checks if valid, returns error in message.
         var validation = await validator.ValidateAsync(request);
 
@@ -74,6 +80,7 @@ public static class AuthEndpoints
             RegistrationStatus.DuplicateUsername => Results.Conflict(new { error = "Username already taken." }),
             RegistrationStatus.DuplicateEmail => Results.Conflict(new { error = "Email already taken." }),
             _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
+
         };
     }
 
@@ -122,8 +129,12 @@ public static class AuthEndpoints
                 token.Value,
                 token.ExpiresAt));
         }
-        // Unexpected Error Handling
-        throw new InvalidOperationException($"Unexpected error has occured: {result.Status}");
+
+        // Unexpected Error
+        return result.Status switch
+        {
+            _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
+        };
     }
 
     private static async Task<IResult> RefreshAsync(
@@ -160,23 +171,26 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> LogoutAsync(
-        HttpContext httpContext,
-        IRefreshTokenService refreshTokenService,
-        IOptions<RefreshTokenOptions> refreshOptions
-    )
+    HttpContext httpContext,
+    IRefreshTokenService refreshService,
+    IOptions<RefreshTokenOptions> refreshOptions)
     {
         httpContext.Response.Headers.CacheControl = "no-store";
-        
-        if (httpContext.Request.Cookies.TryGetValue(refreshOptions.Value.CookieName, out var rawValue) &&
-        !string.IsNullOrEmpty(rawValue))
+
+        // 1. Read the refresh cookie if present and revoke it in the database
+        if (httpContext.Request.Cookies.TryGetValue(refreshOptions.Value.CookieName, out var rawValue)
+            && !string.IsNullOrEmpty(rawValue))
         {
-            await refreshTokenService.RevokeAsync(rawValue);
+            await refreshService.RevokeAsync(rawValue);
         }
 
-        ClearCookie(httpContext.Response, refreshOptions.Value.CookieName, GenerateRefreshCookie(DateTimeOffset.UtcNow));
+        // 2. Always clear the cookie on the client using the matching Path/options
+        var expiredCookieOptions = GenerateRefreshCookie(DateTimeOffset.UtcNow);
+        ClearCookie(httpContext.Response, refreshOptions.Value.CookieName, expiredCookieOptions);
 
         return Results.NoContent();
     }
+
 }
 
 
