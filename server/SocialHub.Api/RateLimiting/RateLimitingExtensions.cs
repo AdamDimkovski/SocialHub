@@ -21,18 +21,15 @@ public static class RateLimitingExtensions
         // Configure RateLimiterOptions using IOptions<RateLimitOptions>
         services.AddOptions<RateLimiterOptions>()
             .Configure<IOptions<RateLimitOptions>>((options, rateLimitSettings) =>
-            {
+            {               
                 var settings = rateLimitSettings.Value;
 
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
                 options.AddPolicy(RateLimitPolicies.General, context =>
                 {
-                    var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
                     var partitionKey = context.User.FindFirstValue("sub")
-                        ?? userId
-                        ?? context.Connection.RemoteIpAddress?.ToString()
-                        ?? RateLimitPolicies.AnonymousFallbackKey;
+                        ?? GetClientIp(context);
 
                     return RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: partitionKey,
@@ -43,11 +40,9 @@ public static class RateLimitingExtensions
                             QueueLimit = 0,
                         });
                 });
-
                 options.AddPolicy(RateLimitPolicies.Refresh, context =>
                 {
-                    var partitionKey = context.Connection.RemoteIpAddress?.ToString()
-                        ?? RateLimitPolicies.AnonymousFallbackKey;
+                    var partitionKey = GetClientIp(context);
 
                     return RateLimitPartition.GetSlidingWindowLimiter(
                         partitionKey: partitionKey,
@@ -59,6 +54,55 @@ public static class RateLimitingExtensions
                             SegmentsPerWindow = 4,
                         });
                 });
+                // Chain fixed window
+                var authWindowLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    {
+                    var path = context.Request.Path;
+                    var isAuthEndpoint = path.StartsWithSegments("/api/auth/login", StringComparison.OrdinalIgnoreCase) 
+                        || path.StartsWithSegments("/api/auth/register", StringComparison.OrdinalIgnoreCase);
+
+                    // Runs when a global endpoint isn't login or register.
+                    if(!isAuthEndpoint)
+                        {
+                            return RateLimitPartition.GetNoLimiter(RateLimitPolicies.AnonymousFallbackKey);
+                        }
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: GetClientIp(context),
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = settings.AuthPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                        });
+                });
+                // Chain concurrency
+                var authConcurrencyLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    {
+                    
+                    var path = context.Request.Path;
+                    var isAuthEndpoint = path.StartsWithSegments("/api/auth/login", StringComparison.OrdinalIgnoreCase) 
+                        || path.StartsWithSegments("/api/auth/register", StringComparison.OrdinalIgnoreCase);
+
+                    // Runs when a global endpoint isn't login or register.
+                    if(!isAuthEndpoint)
+                        {
+                            return RateLimitPartition.GetNoLimiter(RateLimitPolicies.AnonymousFallbackKey);
+                        }
+                    return RateLimitPartition.GetConcurrencyLimiter(
+                        partitionKey: GetClientIp(context),
+                        factory: _ => new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = settings.AuthConcurrency,
+                            QueueLimit = 0,
+                        }
+                    );
+                });
+                // CHAINING THEM TOGETHER OHHHHHHHHH YEAHHHH
+                options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                    authWindowLimiter,
+                    authConcurrencyLimiter
+                );
 
                 options.OnRejected = async (context, token) =>
                 {
@@ -77,7 +121,11 @@ public static class RateLimitingExtensions
                     }, token);
                 };
             });
-
+            
         return services;
     }
+
+    private static string GetClientIp(HttpContext context) => 
+        context.Connection.RemoteIpAddress?.ToString() 
+        ?? RateLimitPolicies.AnonymousFallbackKey;
 }

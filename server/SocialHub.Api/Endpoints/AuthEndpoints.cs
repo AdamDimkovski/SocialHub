@@ -4,8 +4,6 @@ using SocialHub.Core.Results;
 using SocialHub.Infrastructure.Security;
 using FluentValidation;
 using Microsoft.Extensions.Options;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using System.Net;
 using SocialHub.Api.RateLimiting;
 
 namespace SocialHub.Api.Endpoints;
@@ -131,10 +129,7 @@ public static class AuthEndpoints
         }
 
         // Unexpected Error
-        return result.Status switch
-        {
-            _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
-        };
+        throw new InvalidOperationException($"Unexpected error has occured: {result.Status}");
     }
 
     private static async Task<IResult> RefreshAsync(
