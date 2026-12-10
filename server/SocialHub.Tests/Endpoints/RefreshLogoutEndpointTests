@@ -1,0 +1,15 @@
+Refresh Token Testing:
+
+1. Request: Login - 200 no refresh in the JSON body, Set-Cookie with HttpOnly, secure, Path=/api/auth
+
+2. Refresh with the cookie - 200, new access token, new Set-Cookie
+
+3. Refresh again with the old cookie value - 401, and all of that user's tokens are revoked
+
+4. Refresh with no cookie - 401
+
+5. Refresh with a garbage cookie - 401, cookie cleared
+
+6. Logout with no cookie - 204
+
+7. Refresh after logout - 401

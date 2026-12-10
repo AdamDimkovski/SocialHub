@@ -4,8 +4,6 @@ using SocialHub.Core.Results;
 using SocialHub.Infrastructure.Security;
 using FluentValidation;
 using Microsoft.Extensions.Options;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using System.Net;
 
 namespace SocialHub.Api.Endpoints;
 
@@ -17,19 +15,19 @@ public static class AuthEndpoints
 
         auth.MapPost("/register", RegisterAsync)
             .WithName("Register")
-            .WithSummary("Registers a new user.");
+            .WithSummary("Registers user.");
 
         auth.MapPost("/login", LoginAsync)
             .WithName("Login")
-            .WithSummary("Authenticates a existing user.");
+            .WithSummary("Logins user.");
 
         auth.MapPost("/refresh", RefreshAsync)
             .WithName("Refresh")
             .WithSummary("Rotates in new Refresh token.");
 
         auth.MapPost("/logout", LogoutAsync)
-            .Withname("Logout")
-            .WithSummary("Logouts");
+            .WithName("Logout")
+            .WithSummary("Ends the current session.");
 
         return endpoints;
     }
@@ -58,7 +56,6 @@ public static class AuthEndpoints
     IValidator<RegisterUserRequest> validator,
     IRegistrationService registrationService)
     {
-
         // Validation obj, waits for request, checks if valid, returns error in message.
         var validation = await validator.ValidateAsync(request);
 
@@ -77,7 +74,6 @@ public static class AuthEndpoints
             RegistrationStatus.DuplicateUsername => Results.Conflict(new { error = "Username already taken." }),
             RegistrationStatus.DuplicateEmail => Results.Conflict(new { error = "Email already taken." }),
             _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
-
         };
     }
 
@@ -126,12 +122,8 @@ public static class AuthEndpoints
                 token.Value,
                 token.ExpiresAt));
         }
-
-        // Unexpected Error
-        return result.Status switch
-        {
-            _ => throw new InvalidOperationException($"Unexpected error has occured: {result.Status}")
-        };
+        // Unexpected Error Handling
+        throw new InvalidOperationException($"Unexpected error has occured: {result.Status}");
     }
 
     private static async Task<IResult> RefreshAsync(
@@ -167,9 +159,24 @@ public static class AuthEndpoints
             token.Value, token.ExpiresAt));
     }
 
-    private static async Task<IResult> LogoutAsync (
+    private static async Task<IResult> LogoutAsync(
+        HttpContext httpContext,
+        IRefreshTokenService refreshTokenService,
+        IOptions<RefreshTokenOptions> refreshOptions
+    )
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
         
-    ) 
+        if (httpContext.Request.Cookies.TryGetValue(refreshOptions.Value.CookieName, out var rawValue) &&
+        !string.IsNullOrEmpty(rawValue))
+        {
+            await refreshTokenService.RevokeAsync(rawValue);
+        }
+
+        ClearCookie(httpContext.Response, refreshOptions.Value.CookieName, GenerateRefreshCookie(DateTimeOffset.UtcNow));
+
+        return Results.NoContent();
+    }
 }
 
 

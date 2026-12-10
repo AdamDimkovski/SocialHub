@@ -26,6 +26,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Rate Limiter
+app.UseRateLimiter();
+
 // Set up for JWT Service
 app.UseAuthentication();
 app.UseAuthorization();

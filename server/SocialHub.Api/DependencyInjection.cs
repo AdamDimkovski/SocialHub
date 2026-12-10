@@ -5,6 +5,7 @@ using SocialHub.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Options;
+using SocialHub.Api.RateLimiting;
 
 namespace SocialHub.Api;
 
@@ -27,7 +28,7 @@ public static class DependencyInjection
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer();    // Registers handler.
 
-        
+
         // This feeds the handler its rules.
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtOptions>>((jwtBearerOptions, jwtOptionsAccessor) =>
@@ -50,6 +51,12 @@ public static class DependencyInjection
 
                 jwtBearerOptions.MapInboundClaims = false;
             });
+
+        // Rate Limiting Settings 
+        services.AddOptions<RateLimitOptions>()
+            .BindConfiguration(RateLimitOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddAuthorization();
         // Add services to the container.
