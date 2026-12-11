@@ -9,16 +9,16 @@ public static class RateLimitingExtensions
 {
     public static IServiceCollection AddRateLimiting(this IServiceCollection services)
     {
-        // Bind and validate custom rate limit settings
+        // Bind and validate custom rate limit settings.
         services.AddOptions<RateLimitOptions>()
             .BindConfiguration(RateLimitOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        // Register the rate limiting services
+        // Register the rate limiting services.
         services.AddRateLimiter();
 
-        // Configure RateLimiterOptions using IOptions<RateLimitOptions>
+        // Configure RateLimiterOptions using IOptions<RateLimitOptions>.
         services.AddOptions<RateLimiterOptions>()
             .Configure<IOptions<RateLimitOptions>>((options, rateLimitSettings) =>
             {               
@@ -54,7 +54,7 @@ public static class RateLimitingExtensions
                             SegmentsPerWindow = 4,
                         });
                 });
-                // Chain fixed window
+                // Chain fixed window.
                 var authWindowLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                     {
                     var path = context.Request.Path;
@@ -76,7 +76,7 @@ public static class RateLimitingExtensions
                             QueueLimit = 0,
                         });
                 });
-                // Chain concurrency
+                // Chain concurrency.
                 var authConcurrencyLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                     {
                     
@@ -98,7 +98,7 @@ public static class RateLimitingExtensions
                         }
                     );
                 });
-                // CHAINING THEM TOGETHER OHHHHHHHHH YEAHHHH
+                // CHAINING THEM TOGETHER OHHHHHHHHH YEAHHHH.
                 options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
                     authWindowLimiter,
                     authConcurrencyLimiter

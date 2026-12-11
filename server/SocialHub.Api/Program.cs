@@ -29,6 +29,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
@@ -55,3 +57,5 @@ api.MapAuthEndpoints();
 api.MapUserEndpoints();
 
 app.Run();
+
+public partial class Program { }
