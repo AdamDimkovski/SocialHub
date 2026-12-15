@@ -63,6 +63,20 @@ public class AuthFlowTests
         HandleCookies = handleCookies
     });
 
+    async Task<HttpResponseMessage> Refresh(string cookie, HttpClient client)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+            request.Headers.Add("Cookie", cookie);
+            return await client.SendAsync(request);
+        }
+
+    async Task<HttpStatusCode> GetMe(string? token, HttpClient client)
+        {
+            using var request = TestUsers.CreateAuthenticatedRequest(HttpMethod.Get, "/api/users/me", token);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
     // Test : Registration Endpoint Validation Works.
     [Fact]
     public async Task Register_DuplicateUsernameOrEmail_Returns409()
@@ -123,16 +137,9 @@ public class AuthFlowTests
         parts[2] = (parts[2][0] == 'A' ? "B" : "A") + parts[2][1..];
         var tampered = string.Join('.', parts);
 
-        async Task<HttpStatusCode> GetMe(string? token)
-        {
-            using var request = TestUsers.CreateAuthenticatedRequest(HttpMethod.Get, "/api/users/me", token);
-            using var response = await client.SendAsync(request);
-            return response.StatusCode;
-        }
-
-        Assert.Equal(HttpStatusCode.OK, await GetMe(user.AccessToken));
-        Assert.Equal(HttpStatusCode.Unauthorized, await GetMe(null));
-        Assert.Equal(HttpStatusCode.Unauthorized, await GetMe(tampered));
+        Assert.Equal(HttpStatusCode.OK, await GetMe(user.AccessToken, client));
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetMe(null, client));
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetMe(tampered, client));
     }
 
     // Test : Refresh returns a new access token and cookie
@@ -162,19 +169,12 @@ public class AuthFlowTests
         var client = NewClient(handleCookies: false);
         var user = await TestUsers.CreateAuthenticatedUserAsync(client);
 
-        async Task<HttpResponseMessage> Refresh(string cookie)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
-            request.Headers.Add("Cookie", cookie);
-            return await client.SendAsync(request);
-        }
-
         // Act
-        var first = await Refresh(user.RefreshCookie);
+        var first = await Refresh(user.RefreshCookie, client);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
-        var reuseOld = await Refresh(user.RefreshCookie);
-        var useNew = await Refresh(TestUsers.GetCookie(first));
+        var reuseOld = await Refresh(user.RefreshCookie, client);
+        var useNew = await Refresh(TestUsers.GetCookie(first), client);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, reuseOld.StatusCode);
