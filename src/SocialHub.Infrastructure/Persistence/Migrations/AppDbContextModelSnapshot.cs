@@ -23,7 +23,7 @@ namespace SocialHub.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("SocialHub.Core.Entities.RefreshToken", b =>
+            modelBuilder.Entity("SocialHub.Domain.Identity.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -71,7 +71,7 @@ namespace SocialHub.Infrastructure.Migrations
                         .HasDatabaseName("IX_token_hash");
 
                     b.HasIndex("UserId")
-                        .HasDatabaseName("IX_user_id");
+                        .HasDatabaseName("IX_refresh_user_id");
 
                     b.ToTable("refresh_tokens", null, t =>
                         {
@@ -79,7 +79,7 @@ namespace SocialHub.Infrastructure.Migrations
                         });
                 });
 
-            modelBuilder.Entity("SocialHub.Core.Entities.User", b =>
+            modelBuilder.Entity("SocialHub.Domain.Identity.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -98,6 +98,10 @@ namespace SocialHub.Infrastructure.Migrations
                         .HasColumnType("citext")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("EmailVerifiedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("email_verified_at");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text")
@@ -109,6 +113,10 @@ namespace SocialHub.Infrastructure.Migrations
                         .HasColumnName("username");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("idx_users_unverified_created_at")
+                        .HasFilter("email_verified_at IS NULL");
 
                     b.HasIndex("Email")
                         .IsUnique()
@@ -126,20 +134,97 @@ namespace SocialHub.Infrastructure.Migrations
                         });
                 });
 
-            modelBuilder.Entity("SocialHub.Core.Entities.RefreshToken", b =>
+            modelBuilder.Entity("SocialHub.Domain.Identity.VerificationToken", b =>
                 {
-                    b.HasOne("SocialHub.Core.Entities.RefreshToken", null)
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("citext")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("purpose");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("IX_verification_email");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_verification_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_verification_user_id");
+
+                    b.HasIndex("UserId", "Purpose")
+                        .HasDatabaseName("idx_verification_user_purpose_active")
+                        .HasFilter("used_at IS NULL");
+
+                    b.ToTable("verification_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_email_length", "LENGTH(email) BETWEEN 3 AND 100");
+
+                            t.HasCheckConstraint("CK_token_hash_length", "LENGTH(token_hash) = 44");
+
+                            t.HasCheckConstraint("chk_purpose_states", "purpose IN ('email_verification', 'password_reset')");
+                        });
+                });
+
+            modelBuilder.Entity("SocialHub.Domain.Identity.RefreshToken", b =>
+                {
+                    b.HasOne("SocialHub.Domain.Identity.RefreshToken", null)
                         .WithMany()
                         .HasForeignKey("ReplacedById")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_replaced_by_id");
 
-                    b.HasOne("SocialHub.Core.Entities.User", null)
+                    b.HasOne("SocialHub.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_user_id");
+                        .HasConstraintName("fk_refresh_user_id");
+                });
+
+            modelBuilder.Entity("SocialHub.Domain.Identity.VerificationToken", b =>
+                {
+                    b.HasOne("SocialHub.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_verification_tokens_user");
                 });
 #pragma warning restore 612, 618
         }

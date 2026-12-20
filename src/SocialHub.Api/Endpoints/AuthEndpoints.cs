@@ -55,7 +55,7 @@ public static class AuthEndpoints
         http.Cookies.Delete(cookieName, cookieOptions);
     }
 
-    // Handlers --------------------------------------------------------------------------------------
+    // Endpoint Methods ------------------------------------------------------------------------------
     private static async Task<IResult> RegisterAsync(
         RegisterUserRequest request,
         IValidator<RegisterUserRequest> validator,
@@ -80,8 +80,8 @@ public static class AuthEndpoints
                     result.User.Username,
                     result.User.Email,
                     result.User.CreatedAt)),
-            RegistrationStatus.DuplicateUsername => Results.Conflict(new { error = "Username already taken." }),
-            RegistrationStatus.DuplicateEmail => Results.Conflict(new { error = "Email already taken." }),
+            RegistrationStatus.DuplicateUsername => Results.Unauthorized(),
+            RegistrationStatus.DuplicateEmail => Results.Unauthorized(),
             _ => throw new InvalidOperationException($"Unexpected error has occurred: {result.Status}")
         };
     }

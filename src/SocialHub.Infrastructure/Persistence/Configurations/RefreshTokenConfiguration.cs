@@ -68,7 +68,7 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
             .WithMany()
             .HasForeignKey(r => r.UserId)
             .OnDelete(DeleteBehavior.Cascade)
-            .HasConstraintName("fk_user_id");
+            .HasConstraintName("fk_refresh_user_id");
 
         entity.HasOne<RefreshToken>()
             .WithMany()

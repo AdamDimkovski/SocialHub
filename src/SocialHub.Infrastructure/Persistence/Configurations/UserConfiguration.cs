@@ -55,5 +55,13 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .ValueGeneratedOnAdd()
             .HasDefaultValueSql("now()")
             .HasColumnType("timestamptz");
+
+        entity.HasIndex(u => u.CreatedAt)
+            .HasDatabaseName("idx_users_unverified_created_at")
+            .HasFilter("email_verified_at IS NULL");
+
+        entity.Property(u => u.EmailVerifiedAt)
+            .HasColumnName("email_verified_at")
+            .HasColumnType("timestamptz");
     }
 }
