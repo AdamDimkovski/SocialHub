@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http;
 using SocialHub.Application.Abstractions.Security;
 using System.Text.Json.Serialization;
 using System.Net.Http.Json;
@@ -33,6 +34,7 @@ public sealed class HttpCaptchaVerifier : ICaptchaVerifier
 
         if (string.IsNullOrWhiteSpace(token))
         {
+
             return CaptchaVerificationOutcome.Invalid;
         }
 

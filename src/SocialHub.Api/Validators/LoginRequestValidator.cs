@@ -19,8 +19,7 @@ public class LoginRequestValidator : AbstractValidator<LoginRequest>
             .MaximumLength(UserConstraints.PasswordMaxLength).WithMessage("Password cannot exceed 50 characters.");
 
         RuleFor(x => x.CaptchaToken)
-            .Cascade(CascadeMode.Stop)
-            .NotEmpty().WithMessage("CAPTCHA token is required.")
-            .MaximumLength(4096).WithMessage("CAPTCHA token is invalid.");
+            .MaximumLength(4096).WithMessage("CAPTCHA token is invalid.")
+            .When(x => x.CaptchaToken is not null);
     }
 }

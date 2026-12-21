@@ -2,8 +2,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
-using System.Net;
-using System.Net.Sockets;
+using SocialHub.Api.Extensions;
 
 namespace SocialHub.Api.RateLimiting;
 
@@ -31,7 +30,7 @@ public static class RateLimitingExtensions
                 options.AddPolicy(RateLimitPolicies.General, context =>
                 {
                     var partitionKey = context.User.FindFirstValue("sub")
-                        ?? GetClientIp(context);
+                        ?? context.GetClientIp();
 
                     return RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: partitionKey,
@@ -44,7 +43,7 @@ public static class RateLimitingExtensions
                 });
                 options.AddPolicy(RateLimitPolicies.Refresh, context =>
                 {
-                    var partitionKey = GetClientIp(context);
+                    var partitionKey = context.GetClientIp();
 
                     return RateLimitPartition.GetSlidingWindowLimiter(
                         partitionKey: partitionKey,
@@ -70,7 +69,7 @@ public static class RateLimitingExtensions
                         }
 
                         return RateLimitPartition.GetFixedWindowLimiter(
-                            partitionKey: GetClientIp(context),
+                            partitionKey: context.GetClientIp(),
                             factory: _ => new FixedWindowRateLimiterOptions
                             {
                                 PermitLimit = settings.AuthPerMinute,
@@ -92,7 +91,7 @@ public static class RateLimitingExtensions
                             return RateLimitPartition.GetNoLimiter(RateLimitPolicies.AnonymousFallbackKey);
                         }
                         return RateLimitPartition.GetConcurrencyLimiter(
-                            partitionKey: GetClientIp(context),
+                            partitionKey: context.GetClientIp(),
                             factory: _ => new ConcurrencyLimiterOptions
                             {
                                 PermitLimit = settings.AuthConcurrency,
@@ -125,29 +124,6 @@ public static class RateLimitingExtensions
             });
 
         return services;
-    }
-
-    private static string GetClientIp(HttpContext context)
-    {
-        var ip = context.Connection.RemoteIpAddress;
-
-        if (ip is null)
-            return RateLimitPolicies.AnonymousFallbackKey;
-
-        if (ip.IsIPv4MappedToIPv6)
-            ip = ip.MapToIPv4();
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-            return ip.ToString();
-
-        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            byte[] bytes = ip.GetAddressBytes();
-            Array.Clear(bytes, 8, 8);
-            return new IPAddress(bytes).ToString();
-        }
-
-        return ip.ToString();
     }
 
 }

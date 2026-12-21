@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http;
 using SocialHub.Api.Contracts.Auth;
 using SocialHub.Api.RateLimiting;
+using SocialHub.Api.Extensions;
 using SocialHub.Infrastructure.Security;
 using SocialHub.Application.Abstractions.Security;
 using SocialHub.Application.Authentication.Common;
@@ -72,9 +74,7 @@ public static class AuthEndpoints
 
         if (captchaOutcome == CaptchaVerificationOutcome.Invalid)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "CAPTCHA verification failed.");
+             return CaptchaRequiredProblem();
         }
 
         if (captchaOutcome == CaptchaVerificationOutcome.ProviderUnavailable)
@@ -89,6 +89,16 @@ public static class AuthEndpoints
 
     }
 
+        private static IResult CaptchaRequiredProblem() =>
+            Results.Problem(
+        title: "CAPTCHA verification required",
+        detail: "A valid CAPTCHA token is required to complete this request.",
+        statusCode: StatusCodes.Status400BadRequest, 
+        extensions: new Dictionary<string, object?>
+        {
+            ["error"] = "captcha_required"
+        });
+
     // Endpoint Methods ------------------------------------------------------------------------------
     private static async Task<IResult> RegisterAsync(
         RegisterUserRequest request,
@@ -99,15 +109,16 @@ public static class AuthEndpoints
         ICaptchaVerifier captchaVerifier,
         IOptions<CaptchaOptions> captchaOptions)
     {
+        
+        // Captcha 
+        if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
+            return captchaError;
+
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
             return Results.ValidationProblem(validation.ToDictionary());
         }
-
-        // Captcha 
-        if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
-            return captchaError;
 
         var command = new RegisterUserCommand(request.Username, request.Email, request.Password);
         var result = await handler.HandleAsync(command, cancellationToken);
@@ -137,7 +148,8 @@ public static class AuthEndpoints
         IOptions<RefreshTokenOptions> refreshOptions,
         CancellationToken cancellationToken,
         IOptions<CaptchaOptions> captchaOptions,
-        ICaptchaVerifier captchaVerifier)
+        ICaptchaVerifier captchaVerifier,
+        ILoginFailureTracker loginTracker)
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
@@ -148,24 +160,41 @@ public static class AuthEndpoints
         httpContext.Response.Headers.CacheControl = "no-store";
         
         // Captcha 
-        if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
-            return captchaError;
+        var normalisedIdentifier = request.Identifier.Trim().ToLowerInvariant();
+        var clientIp = httpContext.GetClientIp();
+
+        if (loginTracker.IsCaptchaRequired(clientIp, normalisedIdentifier))
+        {
+            if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
+            return captchaError;   
+        }
 
         var command = new LoginCommand(request.Identifier, request.Password);
         var result = await loginHandler.HandleAsync(command, cancellationToken);
 
         if (result.Status == LoginStatus.InvalidCredentials)
         {
+            loginTracker.IncrementLoginAttempts(clientIp, normalisedIdentifier);
+            
+            if (loginTracker.IsCaptchaRequired(clientIp, normalisedIdentifier))
+            {
+                return Results.Problem(statusCode: 401, title: "Invalid credentials.", extensions: new Dictionary<string, object?> { ["error"] = "captcha_required"});
+            }
+
             return Results.Problem(statusCode: 401, title: "Invalid credentials.");
         }
 
         if (result.Status == LoginStatus.Success)
-        {
+        {   
+
+            loginTracker.ResetLoginAttempts(clientIp, normalisedIdentifier);
+
             var token = tokenService.CreateAccessToken(result.User!);
             var refreshToken = await issueRefreshHandler.HandleAsync(result.User!.Id, cancellationToken);
 
             var cookieOptions = GenerateRefreshCookie(refreshToken.ExpiresAt);
             httpContext.Response.Cookies.Append(refreshOptions.Value.CookieName, refreshToken.RawToken, cookieOptions);
+            
 
             return Results.Ok(new LoginResponse(
                 result.User.Id,
