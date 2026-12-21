@@ -33,5 +33,10 @@ public class RegisterUserRequestValidator : AbstractValidator<RegisterUserReques
             .Matches(@"[A-Z]").WithMessage("Password must contain at least one uppercase letter.")
             .Matches(@"[a-z]").WithMessage("Password must contain at least one lowercase letter.")
             .Matches(@"[0-9]").WithMessage("Password must contain at least one digit.");        
+
+        RuleFor(x => x.CaptchaToken)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("CAPTCHA token is required.")
+            .MaximumLength(4096).WithMessage("CAPTCHA token is invalid.");
     }
 }

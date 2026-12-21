@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using SocialHub.Application.Abstractions.Persistence;
 using SocialHub.Application.Abstractions.Security;
 using SocialHub.Infrastructure.Persistence;
@@ -32,6 +33,16 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<LoginFailureOptions >()
+            .Bind(configuration.GetSection(LoginFailureOptions .SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        
+        services.AddOptions<CaptchaOptions>()
+            .Bind(configuration.GetSection(CaptchaOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         // Repositories
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
@@ -40,6 +51,15 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IDummyHashProvider, DummyHashProvider>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddMemoryCache();
+        services.AddSingleton<ILoginFailureTracker, InMemoryLoginFailureTracker>();
+
+        services.AddHttpClient<ICaptchaVerifier, HttpCaptchaVerifier>((sp, client) =>
+        {
+            var captchaOptions = sp.GetRequiredService<IOptions<CaptchaOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(captchaOptions.TimeoutSeconds);
+        });
+
         services.AddSingleton(TimeProvider.System);
 
         return services;

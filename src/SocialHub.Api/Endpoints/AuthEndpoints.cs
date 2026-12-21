@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.Options;
 using SocialHub.Api.Contracts.Auth;
 using SocialHub.Api.RateLimiting;
+using SocialHub.Infrastructure.Security;
 using SocialHub.Application.Abstractions.Security;
 using SocialHub.Application.Authentication.Common;
 using SocialHub.Application.Authentication.Login;
@@ -55,18 +56,58 @@ public static class AuthEndpoints
         http.Cookies.Delete(cookieName, cookieOptions);
     }
 
+    private static async Task<IResult?> VerifyCaptchaAsync(
+    string? captchaToken,
+    HttpContext httpContext,
+    ICaptchaVerifier captchaVerifier,
+    IOptions<CaptchaOptions> captchaOptions,
+    CancellationToken cancellationToken)
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
+        var captchaOutcome = await captchaVerifier.VerifyAsync(
+        captchaToken,
+        clientIp,
+        cancellationToken);
+
+        if (captchaOutcome == CaptchaVerificationOutcome.Invalid)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "CAPTCHA verification failed.");
+        }
+
+        if (captchaOutcome == CaptchaVerificationOutcome.ProviderUnavailable)
+        {
+            httpContext.Response.Headers.RetryAfter = captchaOptions.Value.RetryAfterSeconds.ToString();
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "CAPTCHA verification service is temporarily unavailable.");
+        }
+
+        return null;
+
+    }
+
     // Endpoint Methods ------------------------------------------------------------------------------
     private static async Task<IResult> RegisterAsync(
         RegisterUserRequest request,
         IValidator<RegisterUserRequest> validator,
         RegisterUserHandler handler,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpContext httpContext,
+        ICaptchaVerifier captchaVerifier,
+        IOptions<CaptchaOptions> captchaOptions)
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
             return Results.ValidationProblem(validation.ToDictionary());
         }
+
+        // Captcha 
+        if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
+            return captchaError;
 
         var command = new RegisterUserCommand(request.Username, request.Email, request.Password);
         var result = await handler.HandleAsync(command, cancellationToken);
@@ -94,7 +135,9 @@ public static class AuthEndpoints
         ITokenService tokenService,
         HttpContext httpContext,
         IOptions<RefreshTokenOptions> refreshOptions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IOptions<CaptchaOptions> captchaOptions,
+        ICaptchaVerifier captchaVerifier)
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
@@ -102,10 +145,14 @@ public static class AuthEndpoints
             return Results.ValidationProblem(validation.ToDictionary());
         }
 
+        httpContext.Response.Headers.CacheControl = "no-store";
+        
+        // Captcha 
+        if (await VerifyCaptchaAsync(request.CaptchaToken, httpContext, captchaVerifier, captchaOptions, cancellationToken) is { } captchaError)
+            return captchaError;
+
         var command = new LoginCommand(request.Identifier, request.Password);
         var result = await loginHandler.HandleAsync(command, cancellationToken);
-
-        httpContext.Response.Headers.CacheControl = "no-store";
 
         if (result.Status == LoginStatus.InvalidCredentials)
         {
